@@ -94,6 +94,10 @@ const run = async () => {
   
   try {
     const url = await fetchReleases()
+    if (!url) {
+      // fetchReleases already reported the failure via core.setFailed
+      return
+    }
     const executableArgs = [url, token, locked, vendirFile, workingDir, targetDir]
     await exec(path.join(__dirname, 'execute-vendir.sh'), executableArgs)
   } catch (error) {
