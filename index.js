@@ -4,6 +4,20 @@ const { exec } = require('@actions/exec')
 const { https } = require('follow-redirects');
 const path = require('path')
 
+// Map Node's process.arch to the arch suffix used in carvel-dev/vendir release asset names
+const ARCH_MAP = {
+  x64: 'amd64',
+  arm64: 'arm64',
+}
+
+const vendirAssetName = () => {
+  const arch = ARCH_MAP[process.arch]
+  if (!arch) {
+    throw new Error(`Unsupported architecture: ${process.arch}`)
+  }
+  return `vendir-linux-${arch}`
+}
+
 const fetchReleases = async () => {
   const version = core.getInput('version')
   const versionPath = version == 'latest' ? 'latest' : `tags/${version}`
@@ -24,8 +38,13 @@ const fetchReleases = async () => {
   }
 
   const vendirAsset = release.assets.find(asset =>
-    asset.name == 'vendir-linux-amd64'
+    asset.name == vendirAssetName()
   )
+
+  if (!vendirAsset) {
+    core.setFailed(`No asset '${vendirAssetName()}' found in vendir release`)
+    return
+  }
 
   return vendirAsset.browser_download_url
 }
@@ -75,6 +94,10 @@ const run = async () => {
   
   try {
     const url = await fetchReleases()
+    if (!url) {
+      // fetchReleases already reported the failure via core.setFailed
+      return
+    }
     const executableArgs = [url, token, locked, vendirFile, workingDir, targetDir]
     await exec(path.join(__dirname, 'execute-vendir.sh'), executableArgs)
   } catch (error) {
